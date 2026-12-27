@@ -1,0 +1,12 @@
+[target.thumbv7em-none-eabihf]
+runner = "probe-rs run --chip STM32F411VETx --speed 100"
+rustflags = [
+    "-C", "link-arg=-Tlink.x",
+    "-C", "link-arg=-L.",
+]
+
+[build]
+target = "thumbv7em-none-eabihf"
+
+[env]
+DEFMT_LOG = "trace"

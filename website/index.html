@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="A temperature-controlled fan on the STM32F411E-Discovery, implemented in C++ (STM32 HAL) and Embedded Rust (PAC), with proportional control, PWM actuation and hardware validation.">
+  <meta property="og:type" content="website"><meta property="og:title" content="STM32 Temperature-Controlled Fan | C++ and Embedded Rust"><meta property="og:description" content="Closed-loop temperature control on the STM32F411E-Discovery: LM35 sensing, proportional control, PWM fan drive, tachometer capture and UART telemetry.">
+  <meta name="theme-color" content="#0b1018">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b1018%27/%3E%3Ctext x=%2732%27 y=%2744%27 font-size=%2734%27 font-family=%27Arial%27 font-weight=%27700%27 text-anchor=%27middle%27 fill=%27%2375e0d2%27%3EER%3C/text%3E%3C/svg%3E">
+  <title>STM32 Temperature-Controlled Fan | C++ and Embedded Rust</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#home">Skip to content</a>
+<header class="top">
+  <nav aria-label="Main navigation"><a href="#overview">Overview</a><a href="#control-loop">Control loop</a><a href="#hardware">Hardware</a><a href="#firmware">Firmware</a><a href="#comparison">C++ vs Rust</a><a href="#demo">Demo & PWM</a></nav>
+  <a class="repo" href="../README.md">Project README ↗</a>
+</header>
+<main id="home">
+  <section class="hero">
+    <div>
+      <p class="eyebrow">EMBEDDED SYSTEMS · STM32F411 · C++ / RUST</p>
+      <h1>Temperature control.<br><em>Real-time response.</em></h1>
+      <p class="lead">A temperature-responsive fan controller implemented twice on the STM32F411E-Discovery: C++ with STM32 HAL and Embedded Rust with the STM32F4 PAC. The system acquires analog measurements, applies a proportional control law, generates a PWM command and monitors fan rotation.</p>
+      <div class="actions"><a class="btn primary" href="#demo">Watch the full demonstration ↓</a><a class="btn" href="#control-loop">Explore the control loop</a></div>
+      <div class="metrics"><div><b>STM32F411</b><small>Microcontroller</small></div><div><b>ADC · P-control · PWM</b><small>Control chain</small></div><div><b>TIM3 · USART2</b><small>Feedback observation</small></div></div>
+    </div>
+    <figure class="hero-photo"><img src="../media/photos/maquette_close_up.JPG" alt="Close-up view of the assembled temperature-control maquette"><figcaption>01 / MAQUETTE CLOSE-UP</figcaption></figure>
+  </section>
+
+    <section class="section" id="overview">
+    <p class="eyebrow">01 — PROJECT OVERVIEW</p>
+    <div class="overview-intro">
+      <div class="overview-copy">
+        <h2>From temperature error to fan actuation.</h2>
+        <p class="intro">The LM35 measures the system temperature while a slide potentiometer defines the target temperature. The STM32F411 compares these values and calculates a proportional PWM command. The fan changes the thermal response, and the LM35 continuously measures the resulting temperature. A tachometer input provides an additional observation of fan rotation.</p>
+        <aside class="note"><b>Control terminology</b><p>The source function is named <code>reg_pid</code>, but the implemented algorithm is proportional-only: it uses a proportional gain and output limits, with no integral or derivative terms. It is therefore described as a proportional controller (P-control), not a full PID controller.</p></aside>
+      </div>
+      <figure class="media-card labelled-maquette"><img loading="lazy" decoding="async" src="../media/photos/maquette_labelled.JPG" alt="Labelled maquette identifying the implemented hardware components"><figcaption>Labelled maquette</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="section architecture" id="control-loop">
+    <p class="eyebrow">02 — CONTROL LOOP</p><h2>A closed-loop temperature-control system.</h2>
+    <p class="intro">Follow the signal from the target reference to the fan and back to the sensor. Select any block to read what it does, or use the button to step through the loop in order.</p>
+    <div class="diagram"><div class="diagram-scroll"><svg viewBox="0 0 1040 410" role="group" aria-label="Closed-loop block diagram of the temperature controller">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6f8fb5"/></marker><marker id="ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#75e0d2"/></marker><marker id="ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#367d75"/></marker></defs>
+<path class="wire" d="M190 85H242" marker-end="url(#ah)"/>
+<path class="wire" d="M298 85H340" marker-end="url(#ah)"/>
+<path class="wire" d="M520 85H560" marker-end="url(#ah)"/>
+<path class="wire" d="M740 85H780" marker-end="url(#ah)"/>
+<path class="wire" d="M870 120V210" marker-end="url(#ah)"/>
+<path class="wire" d="M780 245H740" marker-end="url(#ah)"/>
+<path class="wire fb" d="M560 245H270V113" marker-end="url(#ahc)"/>
+<path class="wire mon" d="M960 85H1012V360H960" marker-end="url(#ahm)"/>
+<path class="wire mon" d="M780 360H740" marker-end="url(#ahm)"/>
+<text class="sig c" x="216" y="76" text-anchor="middle">Tc</text>
+<text class="sig" x="234" y="104" text-anchor="middle">−</text>
+<text class="sig" x="285" y="132" text-anchor="middle">+</text>
+<text class="sig" x="270" y="38" text-anchor="middle">error e = Tm − Tc</text>
+<text class="sig c" x="319" y="76" text-anchor="middle">e</text>
+<text class="sig c" x="540" y="76" text-anchor="middle">u</text>
+
+<text class="sig c" x="415" y="236" text-anchor="middle">Tm</text>
+<text class="sig c" x="415" y="270" text-anchor="middle">temperature feedback</text>
+<text class="sig" x="560" y="322">MONITORING ONLY — not used by the control law</text>
+<g class="blk " data-id="ref" tabindex="0" role="button" aria-label="Target reference"><rect x="10" y="50" width="180" height="70" rx="8"/><text class="t" x="100" y="82">Target reference</text><text class="s" x="100" y="102">Pot · PB0 · ADC1_IN8</text></g>
+<g class="blk" data-id="sum" tabindex="0" role="button" aria-label="Error calculation"><circle cx="270" cy="85" r="28"/><text class="t" x="270" y="94" style="font-size:24px">Σ</text></g>
+<g class="blk " data-id="ctrl" tabindex="0" role="button" aria-label="P controller"><rect x="340" y="50" width="180" height="70" rx="8"/><text class="t" x="430" y="82">P controller</text><text class="s" x="430" y="102">Kp = 800 · saturated</text></g>
+<g class="blk " data-id="pwm" tabindex="0" role="button" aria-label="PWM generation"><rect x="560" y="50" width="180" height="70" rx="8"/><text class="t" x="650" y="82">PWM generation</text><text class="s" x="650" y="102">TIM2_CH1 · PA5</text></g>
+<g class="blk " data-id="fan" tabindex="0" role="button" aria-label="Fan driver + motor"><rect x="780" y="50" width="180" height="70" rx="8"/><text class="t" x="870" y="82">Fan driver + motor</text><text class="s" x="870" y="102">External power stage</text></g>
+<g class="blk " data-id="thermal" tabindex="0" role="button" aria-label="Thermal response"><rect x="780" y="210" width="180" height="70" rx="8"/><text class="t" x="870" y="242">Thermal response</text><text class="s" x="870" y="262">Temperature evolves</text></g>
+<g class="blk " data-id="sensor" tabindex="0" role="button" aria-label="LM35 sensor"><rect x="560" y="210" width="180" height="70" rx="8"/><text class="t" x="650" y="242">LM35 sensor</text><text class="s" x="650" y="262">PA1 · ADC1_IN1</text></g>
+<g class="blk mon" data-id="tach" tabindex="0" role="button" aria-label="Fan tachometer"><rect x="780" y="330" width="180" height="70" rx="8"/><text class="t" x="870" y="362">Fan tachometer</text><text class="s" x="870" y="382">PB4 · TIM3_CH1</text></g>
+<g class="blk mon" data-id="uart" tabindex="0" role="button" aria-label="UART telemetry"><rect x="560" y="330" width="180" height="70" rx="8"/><text class="t" x="650" y="362">UART telemetry</text><text class="s" x="650" y="382">USART2 · 9600 baud</text></g>
+</svg></div>
+      <div class="legend"><span><i class="l-sig"></i>Control signal</span><span><i class="l-fb"></i>Temperature feedback</span><span><i class="l-mon"></i>Monitoring only</span></div>
+    </div>
+    <div class="loop-detail" id="loop-detail" aria-live="polite">
+      <div>
+        <p class="eyebrow" id="ld-tag">MEASUREMENT · PA1 · ADC1_IN1</p>
+        <h3 id="ld-title">LM35 temperature sensor</h3>
+        <p id="ld-text">The LM35 output is sampled by ADC1 channel 1 on PA1. The firmware converts the raw ADC value into a temperature estimate in degrees Celsius. This measured temperature is the feedback signal of the loop: it is measured again continuously as the fan changes the thermal response.</p>
+        <code id="ld-code">Tm = (LM35raw × 165) &gt;&gt; 11</code>
+      </div>
+      <button class="btn" id="ld-next" type="button">Next block →</button>
+    </div>
+    <div class="architecture-caption"><b>Important distinction:</b> the tachometer is an auxiliary speed-observation path. The implemented control law uses the temperature error; it does not close a separate speed-control loop using tachometer feedback.</div>
+  </section>
+
+  <section class="section hardware" id="hardware">
+    <p class="eyebrow">03 — HARDWARE</p><h2>Pins and wiring.</h2>
+    <p class="intro">The maquette wires external signals to the STM32F411E-Discovery, while the integrated user button and LEDs (PA0, PD5, PD12–PD15) need no extra wiring.</p>
+    <div class="pinout-block">
+      <div>
+        <p class="eyebrow">HARDWARE REFERENCE</p><h3>STM32F411E-Discovery pin assignment</h3>
+        <p>The pinout image is a board-level reference. The project uses PA1 and PB0 for analog acquisition, PA5 for PWM output, PB4 for tachometer capture, and PA2/PA3 for USART2.</p>
+        <p><a class="btn" href="../docs/pinout.md">Full pinout and wiring details ↗</a></p>
+        <aside class="note hardware-safety"><b>Hardware safety</b><p>Do not connect the fan motor directly to PA5 or another GPIO. Use a suitable external fan supply and driver with a common ground, and keep all analog inputs within the STM32 permitted voltage range.</p></aside>
+      </div>
+      <div class="pinout-image"><img loading="lazy" decoding="async" src="../media/photos/stm32_pinout.png" alt="STM32F411 board pinout diagram"><span>Click to enlarge</span></div>
+    </div>
+  </section>
+
+  <section class="section" id="firmware">
+    <p class="eyebrow">04 — FIRMWARE</p><h2>Peripheral-level implementation.</h2>
+    <p class="intro">The application is written in Rust using the STM32F4 Peripheral Access Crate (PAC) and direct peripheral-register configuration. Interrupt handlers coordinate acquisition, timing and capture, while the main loop performs the control update and serial reporting.</p>
+    <div class="cards two">
+      <article><h3>ADC acquisition</h3><p>ADC1 samples channel 1 (LM35) followed by channel 8 (potentiometer). The ADC interrupt reads the conversion results and publishes a completed sample pair to the main loop.</p><code>PA1 → ADC1_IN1<br>PB0 → ADC1_IN8</code></article>
+      <article><h3>PWM generation</h3><p>TIM2 channel 1 operates in PWM mode 1. The control routine updates CCR1 according to the measured and target temperatures.</p><code>PA5 · PSC = 1 · ARR = 16,000<br>Approximately 500 Hz</code></article>
+      <article><h3>Tachometer capture</h3><p>TIM3 captures rising edges from the fan tachometer input. With a 1 MHz counter, the captured interval is reported as a period in microseconds.</p><code>PB4 · TIM3_CH1<br>1 µs timer tick · period in µs</code></article>
+      <article><h3>UART telemetry</h3><p>USART2 transmits measured temperature, target temperature, ADC readings, PWM compare value and tachometer period to a serial terminal.</p><code>PA2 TX · PA3 RX<br>9600 baud · 8-N-1</code></article>
+      <article><h3>Timing and interrupts</h3><p>TIM10 periodically initiates ADC sampling and advances the integrated LED sequence. EXTI0 handles the user-button input, with a 30 ms minimum press duration.</p><code>HSI = 16 MHz · PLL disabled<br>SysTick millisecond counter</code></article>
+      <article><h3>Board-level indicators</h3><p>The integrated user button changes the displayed temperature unit. The integrated LEDs provide a visible status sequence without requiring additional external indicator wiring.</p><code>PA0 · user button<br>PD12–PD15 · onboard LEDs</code></article>
+    </div>
+    <div class="terminal-recording" id="exp-terminal-demo">
+      <div class="terminal-copy">
+        <p class="eyebrow">SERIAL TERMINAL · STARTUP & UNIT SELECTION</p>
+        <h3>Runtime initialization and display-unit change</h3>
+        <p>This PuTTY screen recording shows the application starting and reporting its live serial output. It also demonstrates the user-triggered change between Celsius and Fahrenheit presentation. The underlying temperature acquisition and proportional control remain in Celsius; only the reported/displayed unit changes.</p>
+      </div>
+      <video controls preload="metadata" poster="../media/photos/uart-output.jpg">
+        <source src="../media/videos/putty-serial-recording.mp4" type="video/mp4">
+        Your browser does not support HTML video.
+      </video>
+    </div>
+
+  </section>
+
+
+  <section class="section comparison-section" id="comparison">
+    <p class="eyebrow">05 — IMPLEMENTATION COMPARISON</p>
+    <h2>One system. Two firmware approaches.</h2>
+    <p class="intro">The same STM32F411E-Discovery temperature-control system was implemented in C++ and Embedded Rust. The distinction is not only syntax: the submitted projects make different choices for peripheral abstraction, register access, interrupt communication and build workflow.</p>
+    <div class="comparison-grid">
+      <article class="comparison-card">
+        <p class="eyebrow">C++ · STM32CUBEIDE</p><h3>HAL + project-defined classes</h3>
+        <p>The C++ application uses STM32 HAL handles and wraps peripheral operations in custom classes such as <code>stm_gpiogr</code>, <code>stm_adc_group</code>, <code>stm_pwmtimer</code>, <code>stm_uart</code> and <code>FanTachometer</code>.</p>
+        <pre><code>stm_adc_group adc01(
+    ADC1,
+    ADC_CHANNEL_1,
+    ADC_CHANNEL_8
+);
+
+stm_pwmtimer timer2pwm(TIM2);
+timer2pwm.setdutycycle(
+    TIM_CHANNEL_1, mli
+);</code></pre>
+        <small>Source: Core/Inc/stm_customDriver.hpp · Core/Src/main.cpp</small>
+      </article>
+      <article class="comparison-card">
+        <p class="eyebrow">RUST · CARGO</p><h3>PAC + direct register access</h3>
+        <p>The Rust application takes the STM32F411 PAC peripherals and configures register fields directly. Shared interrupt state is represented using atomic types, with a Cortex-M critical-section mutex for shared GPIOD access.</p>
+        <pre><code>let dp = pac::Peripherals::take().unwrap();
+
+dp.TIM2.psc.write(|w| unsafe {
+    w.bits(1)
+});
+dp.TIM2.arr.write(|w| unsafe {
+    w.bits(16_000)
+});
+dp.TIM2.ccr1().write(|w| unsafe {
+    w.bits(pwm_value as u32)
+});</code></pre>
+        <small>Source: firmware/rust/src/main.rs</small>
+      </article>
+    </div>
+    <div class="comparison-table-wrap">
+      <table class="comparison-table">
+        <thead><tr><th>Implementation concern</th><th>C++ source</th><th>Rust source</th></tr></thead>
+        <tbody>
+          <tr><th>Peripheral interface</th><td>STM32 HAL API, wrapped by project C++ classes</td><td>STM32F4 PAC and direct register access</td></tr>
+          <tr><th>GPIO</th><td><code>stm_gpiogr</code> stores a port pointer and exposes methods</td><td>Direct configuration of MODER, PUPDR, AFR and BSRR registers</td></tr>
+          <tr><th>ADC</th><td><code>ADC_HandleTypeDef</code>, HAL scan/discontinuous configuration and ADC IRQ</td><td>ADC1 CR/SMPR/SQR registers and EOC interrupt sequence</td></tr>
+          <tr><th>PWM</th><td><code>stm_pwmtimer</code> inherits from <code>stm_basetimer</code></td><td>TIM2 register setup and CCR1 write</td></tr>
+          <tr><th>Interrupt-shared values</th><td><code>volatile</code> variables</td><td><code>AtomicBool</code>, <code>AtomicU16</code>, <code>AtomicU32</code> and Mutex</td></tr>
+          <tr><th>Build system</th><td>STM32CubeIDE / ARM GNU toolchain</td><td>Cargo / rustc / probe-rs</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <aside class="note"><b>Control-law accuracy</b><p>Both submitted implementations call the routine <code>regPID</code>/<code>reg_pid</code>, but the source implements proportional-only control: gain <code>Kp = 800</code>, a minimum compare command of 200 and saturation at 16,000. No integral accumulator or derivative term is present. This should be described academically as P-control, not a complete PID controller.</p></aside>
+    <p class="comparison-link"><a class="btn" href="../docs/comparison/cpp-vs-rust.md">Read the full source-based comparison ↗</a> <a class="btn" href="../firmware/cpp/README.md">C++ build instructions ↗</a> <a class="btn" href="../firmware/rust/README.md">Rust build instructions ↗</a></p>
+  </section>
+
+  <section class="section dark" id="demo">
+    <p class="eyebrow">06 — DEMONSTRATION</p><h2>System demonstration and PWM progression.</h2>
+    <div class="full-demo"><video controls preload="metadata" poster="../media/photos/maquette-overview.jpg"><source src="../media/videos/Full_demo.mp4" type="video/mp4">Your browser does not support HTML video.</video><div><small>FULL SYSTEM VIDEO</small><h3>Temperature-controlled fan</h3></div></div>
+    <div class="duty-cycle-section">
+      <h3>PWM duty-cycle progression</h3>
+      <p class="intro">The oscilloscope captures show the PWM output at progressively higher duty-cycle settings. As the active portion of each period increases, the average drive delivered through the external driver increases, generally producing a higher fan rotational speed and stronger cooling action.</p>
+      <div class="scope-intro"><div><b>Instrument</b><span>GW Instek GDS-1074B</span></div><div><b>Signal</b><span>PWM · TIM2_CH1 / PA5</span></div><div><b>Sequence</b><span>Minimum → 5% → 35% → 70% → 100%</span></div></div>
+      <div class="duty-grid">
+        <figure class="duty-card"><div class="duty-label"><b>MIN</b><span>Minimum setting</span></div><div class="duty-img"><img loading="lazy" decoding="async" src="../media/oscilloscope/DC_min.png" alt="Oscilloscope waveform at minimum duty cycle"><span class="enlarge">⤢ Click to enlarge</span></div><figcaption>Minimum commanded duty cycle; the active interval is short.</figcaption></figure>
+        <figure class="duty-card"><div class="duty-label"><b>5%</b><span>Low duty cycle</span></div><div class="duty-img"><img loading="lazy" decoding="async" src="../media/oscilloscope/DC_5.png" alt="Oscilloscope waveform at 5 percent duty cycle"><span class="enlarge">⤢ Click to enlarge</span></div><figcaption>The active interval occupies approximately 5% of the PWM period.</figcaption></figure>
+        <figure class="duty-card"><div class="duty-label"><b>35%</b><span>Intermediate duty cycle</span></div><div class="duty-img"><img loading="lazy" decoding="async" src="../media/oscilloscope/DC_35.png" alt="Oscilloscope waveform at 35 percent duty cycle"><span class="enlarge">⤢ Click to enlarge</span></div><figcaption>The active interval expands to approximately 35% of the period.</figcaption></figure>
+        <figure class="duty-card"><div class="duty-label"><b>70%</b><span>High duty cycle</span></div><div class="duty-img"><img loading="lazy" decoding="async" src="../media/oscilloscope/DC_70.png" alt="Oscilloscope waveform at 70 percent duty cycle"><span class="enlarge">⤢ Click to enlarge</span></div><figcaption>The active interval occupies approximately 70% of the period.</figcaption></figure>
+        <figure class="duty-card"><div class="duty-label"><b>100%</b><span>Maximum duty cycle</span></div><div class="duty-img"><img loading="lazy" decoding="async" src="../media/oscilloscope/DC_100.png" alt="Oscilloscope waveform at 100 percent duty cycle"><span class="enlarge">⤢ Click to enlarge</span></div><figcaption>The output remains at the active level for the full period.</figcaption></figure>
+        <div class="duty-explanation"><h3>Interpreting the progression</h3><p>A higher PWM duty cycle increases the average electrical drive delivered to the fan through its external driver. The fan is therefore expected to rotate faster, increasing cooling action and helping the measured temperature move toward the target.</p><p><strong>Measurement note:</strong> these captures show the PWM waveform and duty-cycle progression. They are not calibrated fan-speed measurements; tachometer periods are monitored separately by the firmware.</p></div>
+      </div>
+    </div>
+  </section>
+
+
+</main>
+<footer><span>C++ · EMBEDDED RUST · STM32F411</span><span>Temperature-Controlled Fan · Project showcase</span></footer>
+<div class="lightbox" id="lightbox" aria-modal="true" role="dialog" aria-label="Enlarged project image"><button id="close" aria-label="Close">×</button><img id="lightbox-img" alt="Enlarged project image"></div>
+<script src="script.js"></script>
+</body></html>

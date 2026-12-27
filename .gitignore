@@ -1,0 +1,15 @@
+# macOS / Windows junk
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# Build outputs
+firmware/rust/target/
+firmware/cpp/Debug/
+firmware/cpp/Release/
+
+# Editors
+.vscode/
+.idea/
+.zed/
