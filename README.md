@@ -6,7 +6,7 @@ This repository keeps both firmware projects together with shared hardware docum
 
 ## Start here
 
-- [Project website]([website/index.html](https://nsk52l.github.io/stm32-embedded-rust-cpp_temperature-control/website/#demo) — overview, closed-loop architecture, firmware, comparison, full demonstration and oscilloscope evidence.
+- [Project website](https://nsk52l.github.io/stm32-embedded-rust-cpp_temperature-control/) — overview, closed-loop architecture, firmware, comparison, full demonstration and oscilloscope results.
 - [C++ vs Rust source comparison](docs/comparison/cpp-vs-rust.md) — comparison grounded in the submitted source code.
 - [Hardware pinout and wiring](docs/pinout.md)
 - [Rust firmware guide](firmware/rust/README.md)
